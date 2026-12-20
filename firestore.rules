@@ -1,0 +1,216 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null && request.auth.token.email_verified == true;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function parentUserExists(userId) {
+      return exists(/databases/$(database)/documents/users/$(userId));
+    }
+
+    function isValidUserProfile(data, userId) {
+      return data.keys().hasAll(['uid', 'displayName', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'displayName', 'photoUrl', 'createdAt', 'updatedAt'])
+        && isValidId(data.uid)
+        && data.uid == userId
+        && data.uid == request.auth.uid
+        && data.displayName is string
+        && data.displayName.size() >= 1
+        && data.displayName.size() <= 120
+        && (!data.keys().hasAny(['photoUrl']) || (data.photoUrl is string && data.photoUrl.size() <= 500))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidPrivateInfo(data, userId) {
+      return data.keys().hasAll(['uid', 'email', 'vgLinked', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'email', 'vgLinked', 'updatedAt'])
+        && isValidId(data.uid)
+        && data.uid == userId
+        && data.uid == request.auth.uid
+        && data.email is string
+        && data.email.size() <= 200
+        && data.vgLinked is bool
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidEnrolledBatch(data, userId, batchId) {
+      return data.keys().hasAll(['ownerId', 'batchId', 'name', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['ownerId', 'batchId', 'name', 'image', 'priceLabel', 'createdAt', 'updatedAt'])
+        && isValidId(data.ownerId)
+        && data.ownerId == userId
+        && data.ownerId == request.auth.uid
+        && isValidId(data.batchId)
+        && data.batchId == batchId
+        && data.name is string
+        && data.name.size() >= 1
+        && data.name.size() <= 300
+        && (!data.keys().hasAny(['image']) || (data.image is string && data.image.size() <= 800))
+        && (!data.keys().hasAny(['priceLabel']) || (data.priceLabel is string && data.priceLabel.size() <= 40))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidWatchHistory(data, userId, itemId) {
+      return data.keys().hasAll(['ownerId', 'itemId', 'itemType', 'title', 'batchId', 'watchedAt', 'updatedAt'])
+        && data.keys().hasOnly([
+          'ownerId',
+          'itemId',
+          'itemType',
+          'title',
+          'batchId',
+          'batchName',
+          'subjectId',
+          'subjectName',
+          'chapterId',
+          'chapterName',
+          'lectureId',
+          'pdfId',
+          'thumbnail',
+          'watchedAt',
+          'updatedAt'
+        ])
+        && isValidId(data.ownerId)
+        && data.ownerId == userId
+        && data.ownerId == request.auth.uid
+        && isValidId(data.itemId)
+        && data.itemId == itemId
+        && data.itemType in ['lecture', 'notes-pdf', 'dpp-pdf']
+        && data.title is string
+        && data.title.size() >= 1
+        && data.title.size() <= 300
+        && data.batchId is string
+        && data.batchId.size() >= 1
+        && data.batchId.size() <= 128
+        && (!data.keys().hasAny(['batchName']) || (data.batchName is string && data.batchName.size() <= 300))
+        && (!data.keys().hasAny(['subjectId']) || (data.subjectId is string && data.subjectId.size() <= 128))
+        && (!data.keys().hasAny(['subjectName']) || (data.subjectName is string && data.subjectName.size() <= 200))
+        && (!data.keys().hasAny(['chapterId']) || (data.chapterId is string && data.chapterId.size() <= 128))
+        && (!data.keys().hasAny(['chapterName']) || (data.chapterName is string && data.chapterName.size() <= 200))
+        && (!data.keys().hasAny(['lectureId']) || (data.lectureId is string && data.lectureId.size() <= 128))
+        && (!data.keys().hasAny(['pdfId']) || (data.pdfId is string && data.pdfId.size() <= 128))
+        && (!data.keys().hasAny(['thumbnail']) || (data.thumbnail is string && data.thumbnail.size() <= 800))
+        && data.watchedAt is number
+        && data.watchedAt >= 0
+        && data.updatedAt is timestamp;
+    }
+
+    match /test/connection {
+      allow get: if true;
+    }
+
+    match /users/{userId} {
+      allow get: if isValidId(userId) && isOwner(userId);
+      allow create: if isValidId(userId)
+        && isOwner(userId)
+        && isValidUserProfile(incoming(), userId)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(userId)
+        && isOwner(userId)
+        && isValidUserProfile(incoming(), userId)
+        && incoming().uid == existing().uid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'photoUrl', 'updatedAt']);
+
+      match /private/{docId} {
+        allow get: if isValidId(userId) && docId == 'info' && isOwner(userId);
+        allow create: if isValidId(userId)
+          && docId == 'info'
+          && isOwner(userId)
+          && parentUserExists(userId)
+          && isValidPrivateInfo(incoming(), userId)
+          && incoming().updatedAt == request.time;
+        allow update: if isValidId(userId)
+          && docId == 'info'
+          && isOwner(userId)
+          && parentUserExists(userId)
+          && isValidPrivateInfo(incoming(), userId)
+          && incoming().uid == existing().uid
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly(['email', 'vgLinked', 'updatedAt']);
+      }
+
+      match /enrolledBatches/{batchId} {
+        allow get: if isValidId(userId) && isValidId(batchId) && isOwner(userId);
+        allow list: if isValidId(userId) && isOwner(userId) && resource.data.ownerId == request.auth.uid;
+        allow create: if isValidId(userId)
+          && isValidId(batchId)
+          && isOwner(userId)
+          && parentUserExists(userId)
+          && isValidEnrolledBatch(incoming(), userId, batchId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time;
+        allow update: if isValidId(userId)
+          && isValidId(batchId)
+          && isOwner(userId)
+          && parentUserExists(userId)
+          && isValidEnrolledBatch(incoming(), userId, batchId)
+          && incoming().ownerId == existing().ownerId
+          && incoming().batchId == existing().batchId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly(['name', 'image', 'priceLabel', 'updatedAt']);
+        allow delete: if isValidId(userId) && isValidId(batchId) && isOwner(userId);
+      }
+
+      match /watchHistory/{itemId} {
+        allow get: if isValidId(userId) && isValidId(itemId) && isOwner(userId);
+        allow list: if isValidId(userId) && isOwner(userId) && resource.data.ownerId == request.auth.uid;
+        allow create: if isValidId(userId)
+          && isValidId(itemId)
+          && isOwner(userId)
+          && parentUserExists(userId)
+          && isValidWatchHistory(incoming(), userId, itemId)
+          && incoming().updatedAt == request.time;
+        allow update: if isValidId(userId)
+          && isValidId(itemId)
+          && isOwner(userId)
+          && parentUserExists(userId)
+          && isValidWatchHistory(incoming(), userId, itemId)
+          && incoming().ownerId == existing().ownerId
+          && incoming().itemId == existing().itemId
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'itemType',
+            'title',
+            'batchId',
+            'batchName',
+            'subjectId',
+            'subjectName',
+            'chapterId',
+            'chapterName',
+            'lectureId',
+            'pdfId',
+            'thumbnail',
+            'watchedAt',
+            'updatedAt'
+          ]);
+        allow delete: if isValidId(userId) && isValidId(itemId) && isOwner(userId);
+      }
+    }
+  }
+}

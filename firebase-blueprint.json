@@ -1,0 +1,190 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "User Profile",
+      "description": "Publicly safe student profile metadata keyed by Firebase Auth UID (PII excluded).",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "displayName": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "photoUrl": {
+          "type": "string",
+          "maxLength": 500
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["uid", "displayName", "createdAt", "updatedAt"]
+    },
+    "UserPrivateInfo": {
+      "title": "User Private Info",
+      "description": "Owner-only PII and integration flags isolated from public profile.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "email": {
+          "type": "string",
+          "maxLength": 200
+        },
+        "vgLinked": {
+          "type": "boolean"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["uid", "email", "vgLinked", "updatedAt"]
+    },
+    "EnrolledBatch": {
+      "title": "Enrolled Batch",
+      "description": "A study batch pinned/enrolled by the signed-in student.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "batchId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "name": {
+          "type": "string",
+          "maxLength": 300
+        },
+        "image": {
+          "type": "string",
+          "maxLength": 800
+        },
+        "priceLabel": {
+          "type": "string",
+          "maxLength": 40
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["ownerId", "batchId", "name", "createdAt", "updatedAt"]
+    },
+    "WatchHistoryEntry": {
+      "title": "Watch History Entry",
+      "description": "A watched lecture or opened study note entry synced for the signed-in student.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "itemId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "itemType": {
+          "type": "string",
+          "enum": ["lecture", "notes-pdf", "dpp-pdf"]
+        },
+        "title": {
+          "type": "string",
+          "maxLength": 300
+        },
+        "batchId": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "batchName": {
+          "type": "string",
+          "maxLength": 300
+        },
+        "subjectId": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "subjectName": {
+          "type": "string",
+          "maxLength": 200
+        },
+        "chapterId": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "chapterName": {
+          "type": "string",
+          "maxLength": 200
+        },
+        "lectureId": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "pdfId": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "thumbnail": {
+          "type": "string",
+          "maxLength": 800
+        },
+        "watchedAt": {
+          "type": "number"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["ownerId", "itemId", "itemType", "title", "batchId", "watchedAt", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": {
+        "$ref": "#/entities/UserProfile"
+      },
+      "description": "Student profile documents keyed by Auth UID."
+    },
+    "/users/{userId}/private/{docId}": {
+      "schema": {
+        "$ref": "#/entities/UserPrivateInfo"
+      },
+      "description": "Owner-only PII (email) and Vidyagram sync metadata."
+    },
+    "/users/{userId}/enrolledBatches/{batchId}": {
+      "schema": {
+        "$ref": "#/entities/EnrolledBatch"
+      },
+      "description": "Student enrolled batches synced across devices."
+    },
+    "/users/{userId}/watchHistory/{itemId}": {
+      "schema": {
+        "$ref": "#/entities/WatchHistoryEntry"
+      },
+      "description": "Student lecture and notes watch history synced across devices."
+    }
+  }
+}
